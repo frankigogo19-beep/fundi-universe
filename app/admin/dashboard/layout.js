@@ -1,51 +1,115 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import {
+  LayoutDashboard,
+  Users,
+  BriefcaseBusiness,
+  UserRound,
+  ClipboardList,
+  ShieldCheck,
+  Wallet,
+  Star,
+  ChartNoAxesCombined,
+  Flag,
+  Settings,
+  LogOut,
+  Globe,
+  Menu,
+  X,
+  ExternalLink,
+  ChevronRight,
+  LoaderCircle,
+} from "lucide-react";
+
 import { supabase } from "../../../lib/supabaseClient";
 
-const menuItems = [
+const menuGroups = [
   {
-    name: "Overview",
-    href: "/admin/dashboard",
-    icon: "▦",
+    title: "MAIN MENU",
+    items: [
+      {
+        name: "Overview",
+        href: "/admin/dashboard",
+        icon: LayoutDashboard,
+      },
+      {
+        name: "Professionals",
+        href: "/admin/dashboard/professionals",
+        icon: BriefcaseBusiness,
+      },
+      {
+        name: "Customers",
+        href: "/admin/dashboard/customers",
+        icon: UserRound,
+      },
+      {
+        name: "Users Management",
+        href: "/admin/dashboard/users",
+        icon: Users,
+      },
+    ],
   },
   {
-    name: "Professionals",
-    href: "/admin/dashboard/professionals",
-    icon: "👨‍🔧",
+    title: "OPERATIONS",
+    items: [
+      {
+        name: "Job Requests",
+        href: "/admin/dashboard/jobs",
+        icon: ClipboardList,
+      },
+      {
+        name: "Verification",
+        href: "/admin/dashboard/verification",
+        icon: ShieldCheck,
+      },
+      {
+        name: "Payments",
+        href: "/admin/dashboard/payments",
+        icon: Wallet,
+      },
+      {
+        name: "Reviews",
+        href: "/admin/dashboard/reviews",
+        icon: Star,
+      },
+    ],
   },
   {
-    name: "Customers",
-    href: "/admin/dashboard/customers",
-    icon: "👥",
-  },
-  {
-    name: "Job Requests",
-    href: "/admin/dashboard/jobs",
-    icon: "📋",
-  },
-  {
-    name: "Verification",
-    href: "/admin/dashboard/verification",
-    icon: "✓",
-  },
-  {
-    name: "Payments",
-    href: "/admin/dashboard/payments",
-    icon: "💳",
+    title: "INSIGHTS",
+    items: [
+      {
+        name: "Analytics",
+        href: "/admin/dashboard/analytics",
+        icon: ChartNoAxesCombined,
+      },
+      {
+        name: "Reports & Disputes",
+        href: "/admin/dashboard/reports",
+        icon: Flag,
+      },
+    ],
   },
 ];
+
+function isActive(pathname, href) {
+  if (href === "/admin/dashboard") {
+    return pathname === href;
+  }
+
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 export default function AdminLayout({ children }) {
   const router = useRouter();
   const pathname = usePathname();
 
   const [checking, setChecking] = useState(true);
-  const [adminName, setAdminName] = useState("Admin");
+  const [adminName, setAdminName] = useState("Administrator");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -62,32 +126,26 @@ export default function AdminLayout({ children }) {
           return;
         }
 
-        const { data: profile, error: profileError } = await supabase
-          .from("profiles")
-          .select("full_name, role")
-          .eq("user_id", user.id)
-          .maybeSingle();
+        const { data: profile, error: profileError } =
+          await supabase
+            .from("profiles")
+            .select("full_name, role")
+            .eq("user_id", user.id)
+            .maybeSingle();
 
         if (profileError) {
           console.error("Admin profile error:", profileError);
-
-          if (active) {
-            router.replace("/");
-          }
-
+          router.replace("/");
           return;
         }
 
         if (!profile || profile.role !== "admin") {
-          if (active) {
-            router.replace("/");
-          }
-
+          router.replace("/");
           return;
         }
 
         if (active) {
-          setAdminName(profile.full_name || "Admin");
+          setAdminName(profile.full_name || "Administrator");
           setChecking(false);
         }
       } catch (error) {
@@ -106,204 +164,276 @@ export default function AdminLayout({ children }) {
     };
   }, [router]);
 
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [pathname]);
+
   async function handleLogout() {
+    if (loggingOut) return;
+
+    setLoggingOut(true);
+
     try {
-      await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut();
+
+      if (error) {
+        console.error("Logout error:", error);
+        setLoggingOut(false);
+        return;
+      }
+
+      router.replace("/login");
     } catch (error) {
       console.error("Logout error:", error);
-    } finally {
-      router.replace("/login");
+      setLoggingOut(false);
     }
   }
 
   if (checking) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-100 px-4">
-        <div className="w-full max-w-sm rounded-2xl bg-white px-8 py-8 text-center shadow-sm">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-900 text-xl text-white">
-            🔐
+      <main className="flex min-h-screen items-center justify-center bg-[#F4F7FB] px-4">
+        <div className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-9 text-center shadow-sm">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#10213C] text-white">
+            <Globe size={29} />
           </div>
 
-          <h2 className="mt-4 text-lg font-bold text-slate-900">
-            Checking admin access
+          <h2 className="mt-5 text-lg font-bold text-slate-900">
+            Fundi Universe
           </h2>
 
           <p className="mt-2 text-sm text-slate-500">
-            Please wait...
+            Verifying administrator access...
           </p>
+
+          <LoaderCircle className="mx-auto mt-5 animate-spin text-blue-600" />
         </div>
       </main>
     );
   }
 
+  const initial = adminName.charAt(0).toUpperCase();
+
   return (
-    <div className="min-h-screen bg-slate-100">
+    <div className="min-h-screen bg-[#F4F7FB]">
+
       {sidebarOpen && (
         <button
           type="button"
           aria-label="Close sidebar"
           onClick={() => setSidebarOpen(false)}
-          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+          className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-sm lg:hidden"
         />
       )}
 
+      {/* SIDEBAR */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-slate-200 bg-white transition-transform duration-200 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-[270px] flex-col bg-[#101D33] text-white shadow-xl transition-transform duration-300 ${
           sidebarOpen
             ? "translate-x-0"
             : "-translate-x-full lg:translate-x-0"
         }`}
       >
-        <div className="flex h-20 items-center border-b border-slate-200 px-6">
+
+        {/* BRAND */}
+        <div className="flex h-[82px] shrink-0 items-center justify-between border-b border-white/10 px-6">
+
           <Link
             href="/admin/dashboard"
-            onClick={() => setSidebarOpen(false)}
             className="flex items-center gap-3"
           >
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-900 text-lg font-bold text-white">
-              FU
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-500 text-white shadow-lg shadow-blue-500/20">
+              <Globe size={25} />
             </div>
 
             <div>
-              <p className="font-bold text-slate-900">
+              <p className="text-[15px] font-extrabold tracking-tight">
                 Fundi Universe
               </p>
 
-              <p className="text-xs text-slate-500">
+              <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[2px] text-blue-300">
                 Administration
               </p>
             </div>
           </Link>
-        </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-6">
-          <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Main Menu
-          </p>
-
-          <nav className="space-y-1">
-            {menuItems.map((item) => {
-              const active =
-                pathname === item.href ||
-                (item.href !== "/admin/dashboard" &&
-                  pathname.startsWith(item.href));
-
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setSidebarOpen(false)}
-                  className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold transition ${
-                    active
-                      ? "bg-slate-900 text-white"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                  }`}
-                >
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg text-base">
-                    {item.icon}
-                  </span>
-
-                  <span>{item.name}</span>
-                </Link>
-              );
-            })}
-          </nav>
-
-          <div className="my-6 border-t border-slate-200" />
-
-          <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-            System
-          </p>
-
-          <Link
-            href="/admin/dashboard/settings"
+          <button
+            type="button"
             onClick={() => setSidebarOpen(false)}
-            className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold transition ${
-              pathname.startsWith("/admin/dashboard/settings")
-                ? "bg-slate-900 text-white"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            }`}
+            aria-label="Close menu"
+            className="rounded-lg p-2 text-slate-400 hover:bg-white/10 lg:hidden"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg">
-              ⚙️
-            </span>
-
-            <span>Settings</span>
-          </Link>
+            <X size={20} />
+          </button>
         </div>
 
-        <div className="border-t border-slate-200 p-4">
-          <div className="mb-3 flex items-center gap-3 rounded-xl bg-slate-50 p-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-white">
-              {adminName.charAt(0).toUpperCase()}
+        {/* NAVIGATION */}
+        <nav className="flex-1 space-y-7 overflow-y-auto px-4 py-7">
+
+          {menuGroups.map((group) => (
+            <div key={group.title}>
+
+              <p className="mb-3 px-3 text-[10px] font-bold tracking-[1.8px] text-slate-500">
+                {group.title}
+              </p>
+
+              <div className="space-y-1">
+
+                {group.items.map((item) => {
+                  const active = isActive(pathname, item.href);
+                  const Icon = item.icon;
+
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      className={`group flex items-center gap-3 rounded-xl px-3 py-3 text-[13px] font-semibold transition-all ${
+                        active
+                          ? "bg-blue-600 text-white shadow-lg shadow-blue-950/30"
+                          : "text-slate-400 hover:bg-white/5 hover:text-white"
+                      }`}
+                    >
+                      <Icon
+                        size={19}
+                        strokeWidth={active ? 2.4 : 1.9}
+                      />
+
+                      <span className="flex-1">
+                        {item.name}
+                      </span>
+
+                      {active && (
+                        <ChevronRight size={16} />
+                      )}
+                    </Link>
+                  );
+                })}
+
+              </div>
+            </div>
+          ))}
+
+          <div>
+            <p className="mb-3 px-3 text-[10px] font-bold tracking-[1.8px] text-slate-500">
+              SYSTEM
+            </p>
+
+            <Link
+              href="/admin/dashboard/settings"
+              className={`flex items-center gap-3 rounded-xl px-3 py-3 text-[13px] font-semibold transition ${
+                isActive(pathname, "/admin/dashboard/settings")
+                  ? "bg-blue-600 text-white"
+                  : "text-slate-400 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              <Settings size={19} />
+              <span>Settings</span>
+            </Link>
+          </div>
+
+        </nav>
+
+        {/* ADMIN PROFILE */}
+        <div className="shrink-0 border-t border-white/10 p-4">
+
+          <div className="mb-3 flex items-center gap-3 rounded-xl bg-white/5 p-3">
+
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-sm font-bold">
+              {initial}
             </div>
 
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-slate-900">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-bold">
                 {adminName}
               </p>
 
-              <p className="text-xs text-slate-500">
-                Administrator
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                Platform Administrator
               </p>
             </div>
+
+            <ShieldCheck size={17} className="text-blue-400" />
           </div>
 
           <button
             type="button"
             onClick={handleLogout}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50"
+            disabled={loggingOut}
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-red-300 transition hover:bg-red-500/10 disabled:opacity-50"
           >
-            <span>↪</span>
-            <span>Logout</span>
+            <LogOut size={18} />
+
+            {loggingOut ? "Signing out..." : "Logout"}
           </button>
+
+          <p className="mt-4 text-center text-[10px] text-slate-600">
+            FUNDI UNIVERSE • ADMIN PANEL
+          </p>
+
         </div>
       </aside>
 
-      <div className="lg:pl-72">
-        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-          <div className="flex h-20 items-center justify-between px-4 sm:px-6 lg:px-8">
+      {/* MAIN CONTENT */}
+      <div className="min-h-screen lg:pl-[270px]">
+
+        {/* HEADER */}
+        <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl">
+
+          <div className="flex h-[82px] items-center justify-between px-4 sm:px-7 lg:px-9">
+
             <div className="flex items-center gap-4">
+
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-lg lg:hidden"
                 aria-label="Open sidebar"
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 lg:hidden"
               >
-                ☰
+                <Menu size={21} />
               </button>
 
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Administration
+                <p className="text-[10px] font-bold uppercase tracking-[1.7px] text-slate-400">
+                  Fundi Universe / Admin
                 </p>
 
-                <h1 className="mt-1 text-lg font-bold text-slate-900">
-                  Fundi Universe Admin
+                <h1 className="mt-1 text-lg font-extrabold tracking-tight text-slate-900">
+                  {pathname === "/admin/dashboard"
+                    ? "Dashboard Overview"
+                    : pathname.split("/").pop().replaceAll("-", " ").replace(/\b\w/g, (c) => c.toUpperCase())}
                 </h1>
               </div>
+
             </div>
 
             <div className="flex items-center gap-3">
+
               <Link
                 href="/"
-                className="hidden rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 sm:block"
+                className="hidden items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-600 transition hover:border-blue-200 hover:text-blue-600 sm:flex"
               >
+                <ExternalLink size={15} />
                 View Website
               </Link>
 
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-white">
-                {adminName.charAt(0).toUpperCase()}
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#101D33] text-sm font-bold text-white">
+                {initial}
               </div>
+
             </div>
+
           </div>
         </header>
 
-        <main className="min-h-[calc(100vh-5rem)] p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto max-w-7xl">
+        {/* PAGE CONTENT */}
+        <main className="min-h-[calc(100vh-82px)] p-4 sm:p-7 lg:p-9">
+
+          <div className="mx-auto max-w-[1500px]">
             {children}
           </div>
+
         </main>
+
       </div>
     </div>
   );
