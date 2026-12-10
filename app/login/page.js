@@ -47,7 +47,42 @@ export default function LoginPage() {
       return;
     }
 
-    router.push("/dashboard");
+    let targetRoute = "/dashboard";
+
+    try {
+      const { data: profileByUserId } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("user_id", data.user.id)
+        .maybeSingle();
+
+      const { data: profileById } =
+        profileByUserId ||
+        (await supabase
+          .from("profiles")
+          .select("role")
+          .eq("id", data.user.id)
+          .maybeSingle())
+          .data
+          ? await supabase
+              .from("profiles")
+              .select("role")
+              .eq("id", data.user.id)
+              .maybeSingle()
+          : { data: null };
+
+      const role = (profileByUserId?.role || profileById?.role || "")
+        .toLowerCase()
+        .trim();
+
+      if (role === "admin") {
+        targetRoute = "/admin/dashboard";
+      }
+    } catch (roleErr) {
+      console.warn("Role lookup fallback to /dashboard:", roleErr);
+    }
+
+    router.push(targetRoute);
     router.refresh();
   }
 
@@ -342,4 +377,4 @@ export default function LoginPage() {
       </div>
     </main>
   );
-}
+                 }
