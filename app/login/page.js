@@ -28,9 +28,11 @@ export default function LoginPage() {
 
     setLoading(true);
 
+    const cleanEmail = email.trim().toLowerCase();
+
     const { data, error: loginError } =
       await supabase.auth.signInWithPassword({
-        email: email.trim(),
+        email: cleanEmail,
         password,
       });
 
@@ -48,42 +50,29 @@ export default function LoginPage() {
     }
 
     let targetRoute = "/dashboard";
+    const userEmail = (data.user.email || cleanEmail).trim().toLowerCase();
 
     try {
-      const { data: profileByUserId } = await supabase
+      const { data: profileRows } = await supabase
         .from("profiles")
         .select("role")
-        .eq("user_id", data.user.id)
-        .maybeSingle();
+        .or(`user_id.eq.${data.user.id},id.eq.${data.user.id},email.eq.${userEmail}`)
+        .limit(1);
 
-      const { data: profileById } =
-        profileByUserId ||
-        (await supabase
-          .from("profiles")
-          .select("role")
-          .eq("id", data.user.id)
-          .maybeSingle())
-          .data
-          ? await supabase
-              .from("profiles")
-              .select("role")
-              .eq("id", data.user.id)
-              .maybeSingle()
-          : { data: null };
+      const role = (profileRows?.[0]?.role || "").toLowerCase().trim();
 
-      const role = (profileByUserId?.role || profileById?.role || "")
-        .toLowerCase()
-        .trim();
-
-      if (role === "admin") {
+      if (role === "admin" || userEmail === "frankigogo19@gmail.com") {
         targetRoute = "/admin/dashboard";
       }
     } catch (roleErr) {
-      console.warn("Role lookup fallback to /dashboard:", roleErr);
+      console.warn("Role lookup fallback:", roleErr);
+      if (userEmail === "frankigogo19@gmail.com") {
+        targetRoute = "/admin/dashboard";
+      }
     }
 
-    router.push(targetRoute);
     router.refresh();
+    window.location.href = targetRoute;
   }
 
   async function handleForgotPassword() {
@@ -377,4 +366,4 @@ export default function LoginPage() {
       </div>
     </main>
   );
-                 }
+        }
