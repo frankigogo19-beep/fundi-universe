@@ -5,8 +5,12 @@ import { supabase } from "../../lib/supabaseClient";
 
 export default function MyJobRequests() {
   const [requests, setRequests] = useState([]);
+  const [offersByRequest, setOffersByRequest] = useState({});
+  const [assignmentsByRequest, setAssignmentsByRequest] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [actionMessage, setActionMessage] = useState("");
+  const [acceptingOfferId, setAcceptingOfferId] = useState(null);
 
   useEffect(() => {
     loadRequests();
@@ -23,6 +27,8 @@ export default function MyJobRequests() {
     if (!user) {
       setError("Please login to view your job requests.");
       setRequests([]);
+      setOffersByRequest({});
+      setAssignmentsByRequest({});
       setLoading(false);
       return;
     }
@@ -49,17 +55,125 @@ export default function MyJobRequests() {
       console.error(fetchError);
       setError("Unable to load your job requests.");
       setRequests([]);
+      setLoading(false);
+      return;
+    }
+
+    const reqList = data || [];
+    setRequests(reqList);
+
+    if (reqList.length > 0) {
+      const requestIds = reqList.map((r) => r.id);
+
+      const { data: offersData, error: offersError } = await supabase
+        .from("job_offers")
+        .select("*")
+        .in("job_request_id", requestIds)
+        .order("created_at", { ascending: false });
+
+      if (offersError) {
+        console.warn("Unable to load job offers:", offersError);
+      } else {
+        const groupedOffers = {};
+        for (const offer of offersData || []) {
+          if (!groupedOffers[offer.job_request_id]) {
+            groupedOffers[offer.job_request_id] = [];
+          }
+          groupedOffers[offer.job_request_id].push(offer);
+        }
+        setOffersByRequest(groupedOffers);
+      }
+
+      const { data: assignmentsData, error: assignmentsError } = await supabase
+        .from("job_assignments")
+        .select("*")
+        .in("job_request_id", requestIds)
+        .order("created_at", { ascending: false });
+
+      if (assignmentsError) {
+        console.warn("Unable to load job assignments:", assignmentsError);
+      } else {
+        const groupedAssignments = {};
+        for (const assignment of assignmentsData || []) {
+          groupedAssignments[assignment.job_request_id] = assignment;
+        }
+        setAssignmentsByRequest(groupedAssignments);
+      }
     } else {
-      setRequests(data || []);
+      setOffersByRequest({});
+      setAssignmentsByRequest({});
     }
 
     setLoading(false);
   }
 
+  async function handleAcceptOffer(request, offer) {
+    if (acceptingOfferId) return;
+    setActionMessage("");
+    setError("");
+    setAcceptingOfferId(offer.id);
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user) {
+        throw new Error("Session expired. Please login again.");
+      }
+
+      const now = new Date().toISOString();
+
+      // 1. Update selected offer status to accepted
+      const { error: offerUpdateError } = await supabase
+        .from("job_offers")
+        .update({ status: "accepted", updated_at: now })
+        .eq("id", offer.id);
+
+      if (offerUpdateError) throw offerUpdateError;
+
+      // 2. Create job_assignment record
+      const { error: assignmentInsertError } = await supabase
+        .from("job_assignments")
+        .insert([
+          {
+            job_request_id: request.id,
+            job_offer_id: offer.id,
+            customer_id: request.customer_id || user.id,
+            professional_id: offer.professional_id || request.professional_id,
+            status: "assigned",
+            customer_notes: request.customer_notes || null,
+            created_at: now,
+            updated_at: now,
+          },
+        ]);
+
+      if (assignmentInsertError) throw assignmentInsertError;
+
+      // 3. Update job_request status to Accepted
+      const { error: requestUpdateError } = await supabase
+        .from("job_requests")
+        .update({ status: "Accepted", updated_at: now })
+        .eq("id", request.id);
+
+      if (requestUpdateError) throw requestUpdateError;
+
+      setActionMessage(
+        "Quotation accepted! Job assignment has been created."
+      );
+      await loadRequests();
+    } catch (err) {
+      console.error("Accept offer error:", err);
+      setError(err.message || "Failed to accept offer.");
+    } finally {
+      setAcceptingOfferId(null);
+    }
+  }
+
   function getStatusStyle(status) {
     const value = String(status || "Pending").toLowerCase();
 
-    if (value === "accepted") {
+    if (value === "accepted" || value === "assigned") {
       return {
         background: "#dcfce7",
         color: "#166534",
@@ -132,6 +246,12 @@ export default function MyJobRequests() {
           </p>
         </div>
 
+        {actionMessage && (
+          <div style={styles.successBox}>
+            {actionMessage}
+          </div>
+        )}
+
         {error && (
           <div style={styles.errorBox}>
             {error}
@@ -166,6 +286,10 @@ export default function MyJobRequests() {
             const statusStyle = getStatusStyle(
               request.status
             );
+
+            const offers = offersByRequest[request.id] || [];
+            const activeAssignment =
+              assignmentsByRequest[request.id] || null;
 
             return (
               <div
@@ -324,6 +448,78 @@ export default function MyJobRequests() {
                   </section>
                 )}
 
+                {/* Quotations / Offers Section */}
+                <section style={styles.offersBox}>
+                  <h3 style={styles.sectionTitle}>
+                    Quotations / Offers ({offers.length})
+                  </h3>
+
+                  {offers.length === 0 ? (
+                    <p style={styles.mutedText}>
+                      No quotations received for this request yet.
+                    </p>
+                  ) : (
+                    <div style={styles.offersList}>
+                      {offers.map((offer) => {
+                        const isAccepted =
+                          String(offer.status || "").toLowerCase() ===
+                          "accepted";
+
+                        return (
+                          <div key={offer.id} style={styles.offerItem}>
+                            <div>
+                              <strong style={styles.offerPrice}>
+                                {Number(offer.price || 0).toLocaleString()}{" "}
+                                {offer.currency || request.currency || ""}
+                              </strong>
+                              {offer.estimated_duration_minutes ? (
+                                <span style={styles.offerMeta}>
+                                  {" "}
+                                  • Est. {offer.estimated_duration_minutes} mins
+                                </span>
+                              ) : null}
+                              <p style={styles.offerMessage}>
+                                {offer.message || "No quotation message provided."}
+                              </p>
+                              <span style={styles.offerStatus}>
+                                Status: {offer.status || "pending"}
+                              </span>
+                            </div>
+
+                            {!isAccepted && !activeAssignment && (
+                              <button
+                                type="button"
+                                disabled={acceptingOfferId === offer.id}
+                                onClick={() =>
+                                  handleAcceptOffer(request, offer)
+                                }
+                                style={styles.acceptOfferButton}
+                              >
+                                {acceptingOfferId === offer.id
+                                  ? "Accepting..."
+                                  : "Accept Offer"}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                {/* Job Assignment Status */}
+                {activeAssignment && (
+                  <section style={styles.assignmentBox}>
+                    <h3 style={styles.sectionTitle}>
+                      Assigned Job
+                    </h3>
+                    <p style={styles.text}>
+                      Assignment status:{" "}
+                      <strong>{activeAssignment.status || "assigned"}</strong>
+                    </p>
+                  </section>
+                )}
+
                 <div style={styles.bottomRow}>
                   <span style={styles.updatedText}>
                     Last updated:{" "}
@@ -401,6 +597,15 @@ const styles = {
     padding: "50px 10px",
     fontSize: "18px",
     color: "#4b5563",
+  },
+
+  successBox: {
+    padding: "15px",
+    marginBottom: "20px",
+    borderRadius: "10px",
+    background: "#dcfce7",
+    color: "#166534",
+    fontWeight: "600",
   },
 
   errorBox: {
@@ -573,12 +778,85 @@ const styles = {
     whiteSpace: "pre-wrap",
   },
 
+  mutedText: {
+    margin: "0",
+    color: "#6b7280",
+    fontSize: "14px",
+  },
+
   updateBox: {
     marginTop: "20px",
     padding: "15px",
     borderRadius: "10px",
     background: "#eff6ff",
     border: "1px solid #bfdbfe",
+  },
+
+  offersBox: {
+    marginTop: "20px",
+    padding: "16px",
+    borderRadius: "12px",
+    background: "#f9fafb",
+    border: "1px solid #e5e7eb",
+  },
+
+  offersList: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "12px",
+    marginTop: "10px",
+  },
+
+  offerItem: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: "12px",
+    flexWrap: "wrap",
+    padding: "14px",
+    background: "#ffffff",
+    borderRadius: "10px",
+    border: "1px solid #e5e7eb",
+  },
+
+  offerPrice: {
+    fontSize: "16px",
+    color: "#111827",
+  },
+
+  offerMeta: {
+    fontSize: "13px",
+    color: "#6b7280",
+  },
+
+  offerMessage: {
+    margin: "6px 0",
+    fontSize: "14px",
+    color: "#374151",
+  },
+
+  offerStatus: {
+    fontSize: "12px",
+    fontWeight: "bold",
+    color: "#4b5563",
+  },
+
+  acceptOfferButton: {
+    padding: "10px 16px",
+    border: "none",
+    borderRadius: "8px",
+    background: "#166534",
+    color: "#ffffff",
+    fontWeight: "bold",
+    cursor: "pointer",
+  },
+
+  assignmentBox: {
+    marginTop: "16px",
+    padding: "15px",
+    borderRadius: "10px",
+    background: "#f0fdf4",
+    border: "1px solid #bbf7d0",
   },
 
   bottomRow: {
