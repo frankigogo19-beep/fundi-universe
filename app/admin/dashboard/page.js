@@ -1,34 +1,8 @@
-
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-
-const stats = [
-  {
-    title: "Professionals",
-    value: "0",
-    description: "Registered professionals",
-    icon: "👨‍🔧",
-  },
-  {
-    title: "Customers",
-    value: "0",
-    description: "Registered customers",
-    icon: "👥",
-  },
-  {
-    title: "Job Requests",
-    value: "0",
-    description: "Total requests",
-    icon: "📋",
-  },
-  {
-    title: "Verification",
-    value: "0",
-    description: "Pending reviews",
-    icon: "✓",
-  },
-];
+import { supabase } from "../../../lib/supabaseClient";
 
 const quickActions = [
   {
@@ -58,13 +32,105 @@ const quickActions = [
 ];
 
 export default function AdminDashboard() {
+  const [loading, setLoading] = useState(true);
+  const [counts, setCounts] = useState({
+    professionals: 0,
+    customers: 0,
+    jobs: 0,
+    pendingVerification: 0,
+  });
+  const [recentJobs, setRecentJobs] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadDashboardData() {
+      setLoading(true);
+
+      try {
+        const [
+          { count: profCount },
+          { count: custCount },
+          { count: jobCount },
+          { data: latestJobs },
+        ] = await Promise.all([
+          supabase
+            .from("professional_profiles")
+            .select("*", { count: "exact", head: true }),
+          supabase
+            .from("customers")
+            .select("*", { count: "exact", head: true }),
+          supabase
+            .from("job_requests")
+            .select("*", { count: "exact", head: true }),
+          supabase
+            .from("job_requests")
+            .select("id, title, status, created_at")
+            .order("created_at", { ascending: false })
+            .limit(5),
+        ]);
+
+        // Hesabu mafundi wanaosubiri uthibitisho (kama una column is_verified au verification_status)
+        const { count: pendingCount } = await supabase
+          .from("professional_profiles")
+          .select("*", { count: "exact", head: true })
+          .eq("is_verified", false);
+
+        if (active) {
+          setCounts({
+            professionals: profCount || 0,
+            customers: custCount || 0,
+            jobs: jobCount || 0,
+            pendingVerification: pendingCount || 0,
+          });
+          setRecentJobs(latestJobs || []);
+        }
+      } catch (err) {
+        console.error("Dashboard load error:", err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadDashboardData();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const stats = [
+    {
+      title: "Professionals",
+      value: loading ? "..." : counts.professionals.toLocaleString(),
+      description: "Registered professionals",
+      icon: "👨‍🔧",
+    },
+    {
+      title: "Customers",
+      value: loading ? "..." : counts.customers.toLocaleString(),
+      description: "Registered customers",
+      icon: "👥",
+    },
+    {
+      title: "Job Requests",
+      value: loading ? "..." : counts.jobs.toLocaleString(),
+      description: "Total requests",
+      icon: "📋",
+    },
+    {
+      title: "Verification",
+      value: loading ? "..." : counts.pendingVerification.toLocaleString(),
+      description: "Pending reviews",
+      icon: "✓",
+    },
+  ];
+
   return (
     <div className="space-y-8">
       {/* Page Heading */}
       <section>
-        <p className="text-sm font-semibold text-slate-500">
-          Overview
-        </p>
+        <p className="text-sm font-semibold text-slate-500">Overview</p>
 
         <div className="mt-2 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
@@ -73,8 +139,8 @@ export default function AdminDashboard() {
             </h2>
 
             <p className="mt-2 text-sm leading-6 text-slate-500">
-              Welcome back, Frank. Here is what is happening
-              across Fundi Universe.
+              Welcome back, Frank. Here is what is happening across Fundi
+              Universe.
             </p>
           </div>
 
@@ -123,60 +189,75 @@ export default function AdminDashboard() {
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm xl:col-span-2">
           <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5">
             <div>
-              <h3 className="font-bold text-slate-900">
-                Recent Activity
-              </h3>
-
+              <h3 className="font-bold text-slate-900">Recent Activity</h3>
               <p className="mt-1 text-sm text-slate-500">
-                Latest platform activity
+                Latest job requests across the platform
               </p>
             </div>
 
-            <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-500">
+            <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-700">
               Live
             </span>
           </div>
 
           <div className="p-6">
-            <div className="flex min-h-48 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50">
-              <div className="text-center">
-                <div className="text-3xl">📊</div>
-
-                <p className="mt-3 font-semibold text-slate-700">
-                  No recent activity
-                </p>
-
-                <p className="mt-1 text-sm text-slate-400">
-                  Platform activity will appear here.
-                </p>
+            {loading ? (
+              <div className="flex min-h-48 items-center justify-center text-sm text-slate-400">
+                Loading recent activity...
               </div>
-            </div>
+            ) : recentJobs.length === 0 ? (
+              <div className="flex min-h-48 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50">
+                <div className="text-center">
+                  <div className="text-3xl">📊</div>
+                  <p className="mt-3 font-semibold text-slate-700">
+                    No recent activity
+                  </p>
+                  <p className="mt-1 text-sm text-slate-400">
+                    Platform activity will appear here.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {recentJobs.map((job) => (
+                  <div
+                    key={job.id}
+                    className="flex items-center justify-between py-3.5 first:pt-0 last:pb-0"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-slate-800">
+                        {job.title || "Untitled Job Request"}
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-400">
+                        {job.created_at
+                          ? new Date(job.created_at).toLocaleDateString()
+                          : "Recent"}
+                      </p>
+                    </div>
+
+                    <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold capitalize text-slate-700">
+                      {job.status || "pending"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
         {/* Platform Status */}
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-100 px-6 py-5">
-            <h3 className="font-bold text-slate-900">
-              Platform Status
-            </h3>
-
-            <p className="mt-1 text-sm text-slate-500">
-              Current system status
-            </p>
+            <h3 className="font-bold text-slate-900">Platform Status</h3>
+            <p className="mt-1 text-sm text-slate-500">Current system status</p>
           </div>
 
           <div className="space-y-4 p-6">
             <div className="flex items-center justify-between rounded-xl bg-slate-50 p-4">
               <div>
-                <p className="text-sm font-semibold text-slate-800">
-                  Website
-                </p>
-                <p className="text-xs text-slate-400">
-                  Public platform
-                </p>
+                <p className="text-sm font-semibold text-slate-800">Website</p>
+                <p className="text-xs text-slate-400">Public platform</p>
               </div>
-
               <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-bold text-green-700">
                 Online
               </span>
@@ -184,14 +265,9 @@ export default function AdminDashboard() {
 
             <div className="flex items-center justify-between rounded-xl bg-slate-50 p-4">
               <div>
-                <p className="text-sm font-semibold text-slate-800">
-                  Database
-                </p>
-                <p className="text-xs text-slate-400">
-                  Supabase
-                </p>
+                <p className="text-sm font-semibold text-slate-800">Database</p>
+                <p className="text-xs text-slate-400">Supabase</p>
               </div>
-
               <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-bold text-green-700">
                 Connected
               </span>
@@ -202,11 +278,8 @@ export default function AdminDashboard() {
                 <p className="text-sm font-semibold text-slate-800">
                   Admin Security
                 </p>
-                <p className="text-xs text-slate-400">
-                  Protected area
-                </p>
+                <p className="text-xs text-slate-400">Protected area</p>
               </div>
-
               <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-bold text-green-700">
                 Active
               </span>
@@ -218,10 +291,7 @@ export default function AdminDashboard() {
       {/* Quick Actions */}
       <section>
         <div className="mb-5">
-          <h3 className="text-xl font-bold text-slate-900">
-            Quick Actions
-          </h3>
-
+          <h3 className="text-xl font-bold text-slate-900">Quick Actions</h3>
           <p className="mt-1 text-sm text-slate-500">
             Quickly access important administration areas.
           </p>
@@ -238,9 +308,7 @@ export default function AdminDashboard() {
                 {action.icon}
               </div>
 
-              <h4 className="mt-5 font-bold text-slate-900">
-                {action.title}
-              </h4>
+              <h4 className="mt-5 font-bold text-slate-900">{action.title}</h4>
 
               <p className="mt-2 text-sm leading-5 text-slate-500">
                 {action.description}
@@ -263,9 +331,9 @@ export default function AdminDashboard() {
             </h3>
 
             <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-500">
-              This private administration area will allow you to
-              manage professionals, customers, job requests,
-              verification, payments and platform settings.
+              This private administration area will allow you to manage
+              professionals, customers, job requests, verification, payments
+              and platform settings.
             </p>
           </div>
 
@@ -279,4 +347,4 @@ export default function AdminDashboard() {
       </section>
     </div>
   );
-}
+          }
