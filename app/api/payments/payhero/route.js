@@ -1,7 +1,20 @@
-
 import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 
 const PAYHERO_API_URL = "https://api.payhero.africa";
+
+function getServerSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!url || !key) {
+    return null;
+  }
+
+  return createClient(url, key);
+}
 
 export async function POST(request) {
   try {
@@ -16,6 +29,9 @@ export async function POST(request) {
       phone,
       customer,
       requestId,
+      jobAssignmentId,
+      customerId,
+      professionalId,
       redirectUrl,
     } = body;
 
@@ -202,7 +218,7 @@ export async function POST(request) {
      * Unique reference for Fundi Universe.
      */
 
-    const reference = `FU-${requestId || "PAY"}-${Date.now()}`;
+    const reference = `FU-${jobAssignmentId || requestId || "PAY"}-${Date.now()}`;
 
     /*
      * Your public website URL.
@@ -216,7 +232,7 @@ export async function POST(request) {
       "https://project-f8wn0.vercel.app";
 
     const finalRedirectUrl =
-      redirectUrl || `${siteUrl}/dashboard`;
+      redirectUrl || `${siteUrl}/my-job-requests`;
 
     /*
      * PayHero requires payment_config for Global Payments.
@@ -231,6 +247,9 @@ export async function POST(request) {
       redirect_url: finalRedirectUrl,
     };
 
+    const numericAmount = Number(Number(amount).toFixed(2));
+    const upperCurrency = String(currency).toUpperCase();
+
     /*
      * Final PayHero request.
      */
@@ -239,8 +258,8 @@ export async function POST(request) {
       request_type: "payment",
       transaction_channel: transactionChannel,
       provider,
-      amount: Number(Number(amount).toFixed(2)),
-      currency: String(currency).toUpperCase(),
+      amount: numericAmount,
+      currency: upperCurrency,
       country: String(country).toUpperCase(),
 
       reason: "Fundi Universe service payment",
@@ -299,6 +318,38 @@ export async function POST(request) {
     }
 
     /*
+     * Save payment record into public.payments
+     */
+
+    const serverDb = getServerSupabase();
+
+    if (serverDb && jobAssignmentId && customerId) {
+      const now = new Date().toISOString();
+
+      const { error: paymentInsertErr } = await serverDb
+        .from("payments")
+        .insert([
+          {
+            job_assignment_id: jobAssignmentId,
+            customer_id: customerId,
+            professional_id: professionalId || null,
+            amount: numericAmount,
+            currency: upperCurrency,
+            payment_method: method,
+            status: "pending",
+            transaction_reference:
+              data?.merchant_reference || reference,
+            created_at: now,
+            updated_at: now,
+          },
+        ]);
+
+      if (paymentInsertErr) {
+        console.warn("Could not insert payment record:", paymentInsertErr);
+      }
+    }
+
+    /*
      * Successful request.
      */
 
@@ -310,6 +361,8 @@ export async function POST(request) {
         "Payment request sent successfully.",
 
       requestId,
+
+      jobAssignmentId,
 
       reference,
 
